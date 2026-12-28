@@ -1,27 +1,46 @@
 # StarFloat
 
-A lightweight Android floating launcher with a movable bubble, an iPhone-inspired app shelf, and optional Shizuku-assisted freeform launching.
+StarFloat is an Android floating launcher with a draggable bubble, an iPhone-inspired app shelf, and optional Shizuku-assisted freeform launch requests.
 
-## Features
-- Choose which installed launcher apps appear in the floating shelf.
-- Keep a small, draggable launcher bubble above other apps.
-- Open the selected app shelf without leaving the current app.
-- Use Shizuku (ADB/shell permission) to request Android freeform window mode when the device firmware supports it.
-- Fall back to normal app launching when freeform mode is unavailable.
-- Run the user-visible overlay as a foreground service.
+## Included
 
-## Requirements
+- Choose launchable apps from the installed-app list.
+- Save the selection locally and show those apps in the floating shelf.
+- Drag the StarFloat bubble around the screen.
+- Open the shelf above the current app.
+- Request Android freeform window mode through Shizuku when available.
+- Fall back to a normal app launch when Shizuku is not available or the freeform request fails.
+- Keep the overlay service running with a user-visible foreground notification.
+
+## Android compatibility
+
 - Android 8.0 (API 26) or newer.
-- Allow **Display over other apps**.
-- Shizuku is optional. Start Shizuku and grant StarFloat its permission to try freeform launching.
-- Device firmware must expose Android freeform / windowed mode for actual third-party app windows. Shizuku cannot add this feature to firmware that does not support it.
+- Grant Display over other apps before starting the bubble.
+- Shizuku is optional. It is used only for the freeform launch attempt.
+- Device firmware must support Android freeform / windowed mode for another app to appear in a real resizable window. Shizuku cannot add missing window-management support to firmware.
+- Some apps also opt out of resizing, so freeform behavior can vary by app.
 
-## Screen-off and background behavior
-The foreground service can remain active while StarFloat is in the background, subject to Android and OEM battery-management rules. A display overlay cannot be seen or interacted with while the screen is off. Apps that are opened may pause or stop their own UI when the display sleeps; StarFloat does not force the screen to stay awake.
+## Shizuku setup
 
-On some phones, including vendor-customized Android builds, you may need to allow background activity / auto-start for StarFloat in system settings.
+1. Install Shizuku from its official download page: https://shizuku.rikka.app/download/
+2. Start the Shizuku service. On non-rooted Android 11+ devices, Shizuku can be started with Wireless debugging.
+3. Open StarFloat and grant its Shizuku permission.
+4. Select apps and activate the floating bubble.
 
-## Build
-Open the **Actions** tab and run **Android APK** (or push a commit). The workflow installs Gradle and Android SDK 35, builds the debug APK, and uploads `app-debug.apk` as an artifact.
+The current Shizuku API dependency is 13.1.5. StarFloat checks permission before requesting a freeform launch and does not need Shizuku for its normal floating launcher.
 
-The generated APK is unsigned for Play Store distribution and intended for local testing.
+## Background and screen-off behavior
+
+StarFloat uses a foreground service and a persistent notification so Android can keep the bubble available while the app is in the background. Android and the phone manufacturer's battery-management settings can still stop it. If needed, allow StarFloat's background activity / auto-start and set its battery use to unrestricted in system settings.
+
+When the display is off, an overlay cannot be seen or interacted with. StarFloat does not keep the display awake. Other apps can continue audio or background work only when those apps support it and Android allows it.
+
+## Build an APK
+
+The GitHub Actions workflow is at .github/workflows/build.yaml.
+
+- Push to main, or open Actions → Android APK → Run workflow.
+- Download the StarFloat-debug-apk artifact from the completed run.
+- The artifact contains app-debug.apk.
+
+The debug APK is intended for local installation and testing. It is not a Play Store release build.
