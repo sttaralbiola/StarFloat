@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -27,7 +29,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 class FloatingService : Service() {
@@ -398,7 +402,16 @@ class FloatingService : Service() {
         }
     }
 
-    @Suppress("DEPRECATION")
+    private val freeformUserServiceArgs by lazy {
+        Shizuku.UserServiceArgs(
+            ComponentName(packageName, FreeformUserService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("starfloat")
+            .debuggable(BuildConfig.DEBUG)
+            .version(BuildConfig.VERSION_CODE)
+    }
+
     private fun tryFreeform(packageName: String): Boolean {
         return try {
             if (!Shizuku.pingBinder()) return false
@@ -406,22 +419,30 @@ class FloatingService : Service() {
 
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
             val component = launchIntent.component ?: return false
-            val flattened = component.flattenToShortString()
-            val command = "am start --windowingMode 5 -n ${shellQuote(flattened)}"
 
-            val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
-                process.destroy()
-                return false
+            val latch = CountDownLatch(1)
+            val remoteService = AtomicReference<IFreeformService?>(null)
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                    remoteService.set(IFreeformService.Stub.asInterface(binder))
+                    latch.countDown()
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    remoteService.set(null)
+                }
             }
 
-            val output = buildString {
-                append(runCatching { process.inputStream.bufferedReader().use { it.readText() } }.getOrDefault(""))
-                append(runCatching { process.errorStream.bufferedReader().use { it.readText() } }.getOrDefault(""))
+            try {
+                Shizuku.bindUserService(freeformUserServiceArgs, connection)
+                if (!latch.await(10, TimeUnit.SECONDS)) return false
+
+                remoteService.get()?.launchInFreeform(component.flattenToShortString()) == true
+            } finally {
+                runCatching {
+                    Shizuku.unbindUserService(freeformUserServiceArgs, connection, true)
+                }
             }
-            process.exitValue() == 0 &&
-                !output.contains("Error:", ignoreCase = true) &&
-                !output.contains("Exception", ignoreCase = true)
         } catch (_: Throwable) {
             false
         }
